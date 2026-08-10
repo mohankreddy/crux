@@ -1,0 +1,25 @@
+process bad_notify_before_commit v1
+  scope single
+  outcome done
+  owner role("ops")
+
+  value
+    metric x
+    expression 1
+    baseline last 30.days
+    counterfactual pre_post
+    attribution dml
+    lag 1.days
+    class realized
+  end
+
+  prepare
+    act messaging.notify(someone, hi)
+  end
+
+  commit
+    let po = act erp.purchase_order.create(s, i, q, p)
+  end
+
+  on failure compensate in reverse then escalate to owner
+end

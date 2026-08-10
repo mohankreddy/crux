@@ -1,0 +1,40 @@
+process reorder_baking_inputs v3
+  scope each item in Inventory
+  trigger when cover < 14.business_days debounce 2.days
+  outcome cover >= 14.business_days within 5.business_days
+  owner role("operations_lead")
+  budget cost <= 0.35.usd per run, exposure value <= 8000.usd per run
+
+  value
+    metric procurement.stockout_hours
+    expression stockouts_avoided
+    baseline last 90.days
+    counterfactual shadow_twin
+    attribution sdid
+    lag 30.days
+    class realized
+  end
+
+  assess
+    let on_hand = fact Inventory.on_hand(item)
+    let usage = belief Forecast.weekly_usage(item)
+    let velocity = assert usage confidence >= 0.85 else gate reason "usage forecast is not confident enough"
+  end
+
+  source
+    over each s in preferred_suppliers bound 5
+      let q = ask Supplier.quote(s, item, shortfall)
+    end
+    require count quotes >= 1 else escalate to owner
+    let best = decide choose_supplier(quotes)
+  end
+
+  commit
+    let po = act erp.purchase_order.create(supplier, item, qty, price)
+    act messaging.notify(kitchen_lead, reorder_placed, po)
+  end
+
+  on failure compensate in reverse then escalate to owner
+  on timeout 72.hours escalate to owner then abandon
+  on conflict retry 2 times then route to exception
+end

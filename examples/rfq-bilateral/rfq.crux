@@ -1,0 +1,47 @@
+protocol rfq v1 between buyer, supplier
+  buyer -> supplier : Rfq(item, qty, need_by)
+  supplier -> buyer : Quote(price, lead_time, valid_until) | Decline(reason)
+  buyer -> supplier : Accept(ref) | Withdraw
+  supplier -> buyer : Confirm(ref, promise_date) | Reject(reason)
+  commit_point at Accept
+  expiry Quote valid_until then Withdraw
+  joint_outcome recorded bilaterally at Confirm
+end
+
+process negotiate_supply v2 buyer_side of rfq v1
+  scope each shortfall in Procurement.open_shortfalls
+  trigger when shortfall.qty > 0.units debounce 4.hours
+  outcome shortfall.covered within 10.business_days
+  owner role("purchasing")
+  budget cost <= 0.60.usd per run, exposure value <= 25000.usd per run
+
+  value
+    metric procurement.unit_cost
+    expression savings
+    baseline last 12.months
+    counterfactual shadow_twin
+    attribution shapley
+    lag 45.days
+    class realized
+  end
+
+  open
+    over each s in qualified_suppliers bound 4
+      send Rfq
+    end
+  end
+
+  evaluate
+    wait for Quote until 3.business_days else recv Decline
+    require count quotes >= 1 else escalate to owner
+    let ranked = decide rank_quotes(quotes)
+  end
+
+  commit
+    send Accept
+    wait for Confirm until 1.business_day else escalate to owner
+  end
+
+  on failure compensate in reverse then escalate to owner
+  on timeout 10.business_days escalate to owner then abandon
+end

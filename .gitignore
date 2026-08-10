@@ -1,0 +1,36 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage/
+*.log
+
+# Secrets / local env
+.env
+.env.*
+
+# OS / editors / AI tooling metadata
+.DS_Store
+.cursor/
+.claude/
+.claude-diary/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Legacy JS leftovers
+node_modules/
+pnpm-lock.yaml
+*.tsbuildinfo
